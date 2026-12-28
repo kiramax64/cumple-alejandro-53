@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Invitación oficial a los 53 años de Alejandro Morales. Confirmá tu asistencia y dejá tu saludo.">
+  <meta name="theme-color" content="#05080F">
+  <meta property="og:title" content="Los 53 de Alejandro Morales 🍺❄️">
+  <meta property="og:description" content="¡Brindemos por los 53! Confirmá tu asistencia y dejá tu mensaje.">
+  <meta property="og:type" content="website">
+  <title>Los 53 de Alejandro Morales</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #05080F;
+      color: #F4F8FC;
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: radial-gradient(circle at 25% 15%, #10223A 0%, #05080F 65%);
+      transition: opacity 0.45s ease;
+      z-index: 9999;
+    }
+    .spinner-flake {
+      font-size: 40px;
+      animation: spin 3.2s linear infinite;
+    }
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .loading-title {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      color: #FFD166;
+    }
+    .loading-sub {
+      font-size: 13px;
+      color: #A2B3C8;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading-screen">
+    <div class="spinner-flake">❄️</div>
+    <div class="loading-title">Enfriando las birras para los 53...</div>
+    <div class="loading-sub">Alejandro Morales</div>
+  </div>
+  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var loader = document.getElementById('loading-screen');
+      if (loader) {
+        loader.style.opacity = '0';
+        setTimeout(function () { loader.remove(); }, 460);
+      }
+    });
+  </script>
+</body>
+</html>

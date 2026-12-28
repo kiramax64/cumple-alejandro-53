@@ -1,0 +1,11 @@
+{
+  "name": "Los 53 de Alejandro Morales",
+  "short_name": "Ale 53",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#05080F",
+  "theme_color": "#05080F",
+  "description": "Invitación interactiva al cumpleaños número 53 de Alejandro Morales.",
+  "orientation": "portrait-primary",
+  "prefer_related_applications": false
+}

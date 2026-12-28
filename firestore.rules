@@ -1,0 +1,177 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Public birthday invitation Flutter Web app (53rd birthday of
+    // Alejandro Morales). Guests do NOT sign in (unauthenticated access
+    // is explicitly required for the invitation RSVP list and message wall).
+    //
+    // Collection: rsvps
+    // Document ID: {docId} (1..128 chars; typically auto-generated ID)
+    // Access: Public read & create only. Update and delete are denied.
+    // Fields (all required, no extraneous fields allowed):
+    //   - name: string (required, 1..80 chars, non-blank) - Guest name
+    //   - attending: bool (required) - Whether the guest will attend
+    //   - guests: int (required, 1..10) - Number of guests in party
+    //   - beverage: string (required, 1..40 chars, non-blank) - Drink choice
+    //   - note: string (required, 0..300 chars) - Optional note (empty allowed)
+    //   - createdAt: int (required, epoch ms within ±1h of server time)
+    //
+    // Collection: comments
+    // Document ID: {docId} (1..128 chars; typically auto-generated ID)
+    // Access: Public read & create; update allowed ONLY to increment
+    //         `likes` by exactly +1. Delete is denied.
+    // Fields (all required, no extraneous fields allowed):
+    //   - author: string (required, immutable, 1..80 chars, non-blank)
+    //   - message: string (required, immutable, 1..500 chars, non-blank)
+    //   - emoji: string (required, immutable, 1..16 chars, non-blank)
+    //   - likes: int (required, == 0 on create, +1 per update, max 1000000)
+    //   - createdAt: int (required, immutable, epoch ms within ±1h on create)
+    //
+    // All other collections and subcollections are denied by default.
+    //
+    // IMPORTANT: Do NOT store PII (emails, phone numbers, home addresses)
+    // in either collection while public unauthenticated read is enabled.
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Verify document ID is a reasonable length (prevents oversized keys).
+    function isValidDocId(docId) {
+      return docId is string && docId.size() >= 1 && docId.size() <= 128;
+    }
+
+    // Verify all required fields are present on the resulting document.
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Verify no extraneous/undefined fields exist on the resulting document.
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Verify the specified fields have not changed during an update.
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate a string's length bounds (allows empty string if minLen == 0).
+    function isValidString(value, minLen, maxLen) {
+      return value is string &&
+        value.size() >= minLen &&
+        value.size() <= maxLen;
+    }
+
+    // Validate a required non-blank string's length bounds.
+    function isValidNonBlankString(value, minLen, maxLen) {
+      return isValidString(value, minLen, maxLen) &&
+        value.trim().size() >= 1;
+    }
+
+    // Validate an epoch-millisecond int timestamp is within ±1 hour of
+    // server time (prevents past/future tampering while tolerating minor
+    // client clock skew on guest devices).
+    function isRecentEpochMs(ms) {
+      return ms is int &&
+        ms >= request.time.toMillis() - 3600000 &&
+        ms <= request.time.toMillis() + 3600000;
+    }
+
+    // ===============================================================
+    // Domain Validators (used in both create and update rules)
+    // ===============================================================
+
+    // Validate the exact schema, types, and bounds for an RSVP document.
+    function isValidRsvp(data) {
+      let allowedFields = [
+        'name',
+        'attending',
+        'guests',
+        'beverage',
+        'note',
+        'createdAt'
+      ];
+      return hasRequiredFields(data, allowedFields) &&
+        hasOnlyAllowedFields(data, allowedFields) &&
+        isValidNonBlankString(data.name, 1, 80) &&
+        data.attending is bool &&
+        data.guests is int &&
+        data.guests >= 1 &&
+        data.guests <= 10 &&
+        isValidNonBlankString(data.beverage, 1, 40) &&
+        isValidString(data.note, 0, 300) &&
+        data.createdAt is int &&
+        data.createdAt > 0;
+    }
+
+    // Validate the exact schema, types, and bounds for a comment document.
+    function isValidComment(data) {
+      let allowedFields = [
+        'author',
+        'message',
+        'emoji',
+        'likes',
+        'createdAt'
+      ];
+      return hasRequiredFields(data, allowedFields) &&
+        hasOnlyAllowedFields(data, allowedFields) &&
+        isValidNonBlankString(data.author, 1, 80) &&
+        isValidNonBlankString(data.message, 1, 500) &&
+        isValidNonBlankString(data.emoji, 1, 16) &&
+        data.likes is int &&
+        data.likes >= 0 &&
+        data.likes <= 1000000 &&
+        data.createdAt is int &&
+        data.createdAt > 0;
+    }
+
+    // Allow updating ONLY `likes` by exactly +1, keeping all other fields
+    // immutable and preventing integer overflow or negative transitions.
+    function isValidLikeIncrement() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes']) &&
+        areImmutableFieldsUnchanged(['author', 'message', 'emoji', 'createdAt']) &&
+        resource.data.likes is int &&
+        resource.data.likes >= 0 &&
+        request.resource.data.likes == resource.data.likes + 1;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Public guest RSVPs: read and create only; immutable once submitted.
+    match /rsvps/{docId} {
+      allow read: if true;
+      allow create: if isValidDocId(docId) &&
+        isValidRsvp(request.resource.data) &&
+        isRecentEpochMs(request.resource.data.createdAt);
+      allow update, delete: if false;
+    }
+
+    // Public birthday wall comments: read, create (likes == 0), and
+    // update strictly limited to incrementing `likes` by +1.
+    match /comments/{docId} {
+      allow read: if true;
+      allow create: if isValidDocId(docId) &&
+        isValidComment(request.resource.data) &&
+        request.resource.data.likes == 0 &&
+        isRecentEpochMs(request.resource.data.createdAt);
+      allow update: if isValidComment(request.resource.data) &&
+        isValidLikeIncrement();
+      allow delete: if false;
+    }
+
+    // Default deny all other collections and subcollections.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
